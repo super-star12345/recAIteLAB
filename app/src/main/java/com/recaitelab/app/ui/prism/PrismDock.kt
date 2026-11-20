@@ -1,6 +1,7 @@
 package com.recaitelab.app.ui.prism
 
 import android.os.Build
+import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -112,6 +113,7 @@ fun PrismDock(
     var dragging by remember { mutableStateOf(false) }
     var dragOffset by remember { mutableStateOf(0f) }
     var dragMoved by remember { mutableStateOf(false) }
+    var strongLanding by remember { mutableStateOf(false) }
     var lastHoveredSlot by remember { mutableStateOf(selectedIndex) }
 
     // 整条 Dock 的按压缩放走通用 press 弹簧；只改绘制，不影响测量与子项命中。
@@ -195,7 +197,10 @@ fun PrismDock(
         val indexChanged = selectedIndex != lastSelectedIndex
         lastSelectedIndex = selectedIndex
         if (isUltra && indexChanged) {
-            landingScale.snapTo(1.04f)
+            // 长按/拖动切换时落点加成更明显；普通轻点维持 1.04。
+            val pulseScale = if (strongLanding) 1.06f else 1.04f
+            strongLanding = false
+            landingScale.snapTo(pulseScale)
             landingScale.animateTo(
                 targetValue = 1f,
                 animationSpec = spring(
@@ -256,6 +261,9 @@ fun PrismDock(
             .pointerInput(Unit) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val downAt = SystemClock.elapsedRealtime()
+                    // 新一轮手势先清掉上一次留下的强回弹标记。
+                    strongLanding = false
                     dockPressed = true
                     // 新手势开始即解除上一次拖动的点击保护。
                     dragMoved = false
@@ -266,6 +274,10 @@ fun PrismDock(
                             anyPressed = event.changes.any { it.pressed }
                         }
                     } finally {
+                        // 长按（或按住超过阈值）再松手时，给落点回弹一次额外加成。
+                        if (SystemClock.elapsedRealtime() - downAt >= LONG_PRESS_LANDING_MS) {
+                            strongLanding = true
+                        }
                         dockPressed = false
                     }
                 }
@@ -277,6 +289,8 @@ fun PrismDock(
                         dragging = true
                         dragOffset = 0f
                         dragMoved = false
+                        // 拖动切换一定算“长按”路径，落点回弹给加成。
+                        strongLanding = true
                         lastHoveredSlot = selectedIndex
                     },
                     onHorizontalDrag = { change, dragAmount ->
@@ -316,8 +330,9 @@ fun PrismDock(
             }
             // 整条 Dock 按压放大：包住玻璃层与内容，仅视觉效果。
             .graphicsLayer {
-                // 按压缩放与 ULTRA 落点回弹叠加，只改绘制，不影响测量与命中。
-                val containerScale = dockScale * landingScale.value
+                // 按压缩放与 ULTRA 落点回弹叠加：回弹用“增量”叠加，
+                // 这样长按/拖动时 Dock 已经处于 1.04 按压态，落点仍能看到一次额外的弹起。
+                val containerScale = dockScale + (landingScale.value - 1f)
                 scaleX = containerScale
                 scaleY = containerScale
             },
@@ -612,3 +627,6 @@ fun PrismDock(
 /** API 33 起才有可稳定使用的 RuntimeShader；低版本只走几何/淡出降级。 */
 private fun isRuntimeShaderSupported(): Boolean =
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+
+/** 按住超过该时长（毫秒）再松手，落点回弹按“长按/拖动”路径处理，幅度更大。 */
+private const val LONG_PRESS_LANDING_MS = 250L
