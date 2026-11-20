@@ -2,6 +2,7 @@ package com.recaitelab.app.ui.prism
 
 import android.os.Build
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
@@ -26,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -117,6 +119,18 @@ fun PrismDock(
         dampingRatio = motion.pressSpringDamping,
         stiffness = motion.pressSpringStiffness,
     )
+    // 选中图标弹簧：ULTRA 用更软的 landing 参数，切换 Tab 时图标轻微弹性；
+    // 其他档位维持原来的 press 弹簧。
+    val selectionSpring = if (isUltra) {
+        spring<Float>(
+            dampingRatio = motion.dockSelectionDamping,
+            stiffness = motion.dockSelectionStiffness,
+        )
+    } else {
+        pressSpring
+    }
+    // 指示器落点：ULTRA 的落点回弹交给整条 Dock（见下方 landingScale），
+    // 指示器本身仍使用原来的位置弹簧。
     val dockScale by animateFloatAsState(
         targetValue = if (dockPressed) motion.dockContainerPressScale else 1f,
         animationSpec = pressSpring,
@@ -132,6 +146,9 @@ fun PrismDock(
         ),
         label = "dockMorphProgress",
     )
+    // 弹簧过冲到 1 以上时，几何继续放大，但淡出/边框/折射在 [0,1] 内收敛，避免越界值外溢。
+    val morphFade = morphProgress.coerceIn(0f, 1f)
+    val morphScaleProgress = morphProgress.coerceIn(0f, 1.12f)
 
     // 槽位按 Dock 实际宽度等分，左右各扣除 Row 的内边距；
     // 不再依赖 Tab 内容 bounds，保证指示器始终落在槽位正中。
@@ -140,8 +157,8 @@ fun PrismDock(
     val refractionHeightPx = with(density) { 10.dp.toPx() }
     val refractionAmountPx = with(density) { 14.dp.toPx() }
     // 采样范围整体向左上偏移，让 lens 里的 Tab 内容跟着挪位。
-    val sampleOffsetXPx = with(density) { (-6).dp.toPx() } * morphProgress
-    val sampleOffsetYPx = with(density) { (-6).dp.toPx() } * morphProgress
+    val sampleOffsetXPx = with(density) { (-7).dp.toPx() } * morphFade
+    val sampleOffsetYPx = with(density) { (-6).dp.toPx() } * morphFade
 
     val slotWidthPx = slotWidth(dockWidthPx, items.size, dockPaddingPx)
     val baseLeft = indicatorLeftPx(dockWidthPx, items.size, dockPaddingPx, selectedIndex, isRtl)
@@ -170,6 +187,27 @@ fun PrismDock(
         label = "dockIndicatorLeft",
     )
 
+    // ULTRA 落点：整条 Dock 先轻微放大，再用低阻尼 landing 弹簧弹回，形成一次“落地”回弹。
+    // 其他档位不触发；切换档位时复位，避免残留缩放。
+    val landingScale = remember { Animatable(1f) }
+    var lastSelectedIndex by remember { mutableStateOf(selectedIndex) }
+    LaunchedEffect(selectedIndex, isUltra) {
+        val indexChanged = selectedIndex != lastSelectedIndex
+        lastSelectedIndex = selectedIndex
+        if (isUltra && indexChanged) {
+            landingScale.snapTo(1.04f)
+            landingScale.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = motion.dockLandingDamping,
+                    stiffness = motion.dockLandingStiffness,
+                ),
+            )
+        } else if (!isUltra) {
+            landingScale.snapTo(1f)
+        }
+    }
+
     val indicatorColor = when (quality) {
         GlassQuality.STANDARD ->
             colors.primaryContainer.copy(alpha = GlassStyle.IndicatorTintAlpha)
@@ -180,14 +218,14 @@ fun PrismDock(
         GlassQuality.OFF -> colors.primaryContainer
     }
     // morph 时只淡出底色与边框，不整体降 alpha，免得折射边缘一起消失。
-    val morphTint = indicatorColor.copy(alpha = indicatorColor.alpha * (1f - morphProgress))
+    val morphTint = indicatorColor.copy(alpha = indicatorColor.alpha * (1f - morphFade))
     val borderAlpha = (if (colors.isDark) 0.28f else 0.55f) *
-        (0.4f + 0.6f * morphProgress)
+        (0.4f + 0.6f * morphFade)
     val topHighlightAlpha = if (colors.isDark) 0.12f else 0.20f
     val midHighlightAlpha = if (colors.isDark) 0.03f else 0.04f
 
     // 保持常态 78:56 的胶囊比例：X/Y 用同一个 1.18× 倍率等比放大，不单独拉高。
-    val morphScale = 1f + (PrismDockSpec.MorphScale - 1f) * morphProgress
+    val morphScale = 1f + (PrismDockSpec.MorphScale - 1f) * morphScaleProgress
 
     val indicatorShape = RoundedCornerShape(percent = 50)
     val indicatorWidthDp = with(density) { animatedSlotWidth.toDp() }
@@ -207,7 +245,7 @@ fun PrismDock(
     val showLens = isUltra &&
         pageBackdrop != null &&
         isRuntimeShaderSupported() &&
-        morphProgress > 0.01f
+        morphFade > 0.01f
 
     Box(
         modifier = modifier
@@ -278,8 +316,10 @@ fun PrismDock(
             }
             // 整条 Dock 按压放大：包住玻璃层与内容，仅视觉效果。
             .graphicsLayer {
-                scaleX = dockScale
-                scaleY = dockScale
+                // 按压缩放与 ULTRA 落点回弹叠加，只改绘制，不影响测量与命中。
+                val containerScale = dockScale * landingScale.value
+                scaleX = containerScale
+                scaleY = containerScale
             },
     ) {
         // 1) 玻璃胶囊：64dp；layerBackdrop 先记录玻璃绘制，再交给指示器合成。
@@ -418,8 +458,8 @@ fun PrismDock(
                             shape = { indicatorShape },
                             effects = {
                                 lens(
-                                    refractionHeight = refractionHeightPx * morphProgress,
-                                    refractionAmount = refractionAmountPx * morphProgress,
+                                    refractionHeight = refractionHeightPx * morphFade,
+                                    refractionAmount = refractionAmountPx * morphFade,
                                     depthEffect = true,
                                     chromaticAberration = true,
                                 )
@@ -428,14 +468,14 @@ fun PrismDock(
                             shadow = null,
                             innerShadow = {
                                 InnerShadow(
-                                    radius = 8.dp * morphProgress,
+                                    radius = 8.dp * morphFade,
                                     color = Color.Black,
-                                    alpha = 0.25f * morphProgress,
+                                    alpha = 0.25f * morphFade,
                                 )
                             },
                             onDrawSurface = {
                                 drawRect(morphTint)
-                                drawRect(Color.Black.copy(alpha = 0.03f * morphProgress))
+                                drawRect(Color.Black.copy(alpha = 0.03f * morphFade))
                             },
                             // 采样内容整体向左上平移；底色与边框不跟着动。
                             onDrawBackdrop = { drawBackdropContent ->
@@ -490,14 +530,14 @@ fun PrismDock(
                         // API < 33：没有 lens，但保留几何 morph、底色淡出与近似的内阴影。
                         .drawWithContent {
                             drawContent()
-                            if (isUltra && morphProgress > 0.01f) {
+                            if (isUltra && morphFade > 0.01f) {
                                 drawRoundRect(
                                     brush = Brush.verticalGradient(
-                                        0f to Color.Black.copy(alpha = 0.10f * morphProgress),
+                                        0f to Color.Black.copy(alpha = 0.10f * morphFade),
                                         0.5f to Color.Transparent,
-                                        1f to Color.Black.copy(alpha = 0.06f * morphProgress),
+                                        1f to Color.Black.copy(alpha = 0.06f * morphFade),
                                     ),
-                                    style = Stroke(width = 8.dp.toPx() * morphProgress),
+                                    style = Stroke(width = 8.dp.toPx() * morphFade),
                                     cornerRadius = CornerRadius(size.height / 2f),
                                 )
                             }
@@ -520,7 +560,7 @@ fun PrismDock(
                 val selected = index == selectedIndex
                 val iconScale by animateFloatAsState(
                     targetValue = if (selected) motion.dockSelectedIconScale else 1f,
-                    animationSpec = pressSpring,
+                    animationSpec = selectionSpring,
                     label = "dockIconScale$index",
                 )
                 Row(

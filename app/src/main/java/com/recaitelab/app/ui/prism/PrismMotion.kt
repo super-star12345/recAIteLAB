@@ -32,12 +32,18 @@ data class PrismMotion(
     val dockContainerPressScale: Float = 1.04f,
     /** Dock 选中图标：轻微放大，避免布局跳动。 */
     val dockSelectedIconScale: Float = 1.12f,
+    /** Dock 选中图标弹簧：ULTRA 用更软的参数，切换 Tab 时图标有一次轻微弹性。 */
+    val dockSelectionDamping: Float = 0.50f,
+    val dockSelectionStiffness: Float = 500f,
+    /** Dock 指示器落点弹簧：ULTRA 专用，低阻尼让整条栏落位时有明显的回弹过冲。 */
+    val dockLandingDamping: Float = 0.50f,
+    val dockLandingStiffness: Float = 400f,
     /** Dock 选中指示器：位置/宽度弹簧；低阻尼产生可见但克制的过冲。 */
-    val dockIndicatorDamping: Float = 0.72f,
-    val dockIndicatorStiffness: Float = 450f,
-    /** Dock 按下 morph：高刚度、略低阻尼，让按下即变透明并快速稳定。 */
-    val dockMorphDamping: Float = 0.85f,
-    val dockMorphStiffness: Float = 800f,
+    val dockIndicatorDamping: Float = 0.64f,
+    val dockIndicatorStiffness: Float = 420f,
+    /** Dock 按下 morph：中刚度、低阻尼，让透明 morph 有回弹而不是贴住临界阻尼。 */
+    val dockMorphDamping: Float = 0.55f,
+    val dockMorphStiffness: Float = 480f,
 )
 
 val LocalPrismMotion = staticCompositionLocalOf { PrismMotion() }
