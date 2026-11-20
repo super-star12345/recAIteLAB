@@ -44,6 +44,14 @@ data class PrismMotion(
     /** Dock 按下 morph：中刚度、低阻尼，让透明 morph 有回弹而不是贴住临界阻尼。 */
     val dockMorphDamping: Float = 0.55f,
     val dockMorphStiffness: Float = 480f,
+    /** Dock 长按接管：指示器贴手跟随，临界阻尼 + 高刚度，几乎不拖尾。 */
+    val dockDragFollowDamping: Float = 1f,
+    val dockDragFollowStiffness: Float = 1000f,
+    /** Dock 拖动果冻：速度平滑弹簧，以及 X 拉伸 / Y 压扁的强度系数。 */
+    val dockJellyDamping: Float = 0.75f,
+    val dockJellyStiffness: Float = 500f,
+    val dockJellyStretch: Float = 0.75f,
+    val dockJellySquash: Float = 0.25f,
 )
 
 val LocalPrismMotion = staticCompositionLocalOf { PrismMotion() }

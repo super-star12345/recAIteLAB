@@ -5,13 +5,12 @@ import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -49,6 +50,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -84,7 +86,8 @@ data class PrismDockItem(
  * 调用方负责外层的对齐与外边距（`align(BottomCenter)` + 左右 20dp + 底部导航栏间距），
  * 本组件只补宽度与固定高度。
  *
- * 层次：64dp 玻璃胶囊（底部对齐）→ 隐藏的 Tab 采样层 → 内容层 → 指示器层（zIndex 2）。
+ * 层次：64dp 玻璃胶囊（底部对齐）→ 隐藏的 Tab 采样层 → 内容层 → 指示器层
+ * （仅 ULTRA 用 zIndex(2f) 压在内容之上；STANDARD/OFF 留在内容之下，避免底色盖住文字）。
  * 指示器的布局始终是 56dp，morph 只通过 graphicsLayer 的等比缩放（1.18×）完成，
  * 保持常态胶囊的宽高比，并以 64dp 玻璃中心为轴放大。
  *
@@ -113,8 +116,11 @@ fun PrismDock(
     var dragging by remember { mutableStateOf(false) }
     var dragOffset by remember { mutableStateOf(0f) }
     var dragMoved by remember { mutableStateOf(false) }
+    var pressFollowing by remember { mutableStateOf(false) }
     var strongLanding by remember { mutableStateOf(false) }
     var lastHoveredSlot by remember { mutableStateOf(selectedIndex) }
+    var dragVelocityPxPerSec by remember { mutableFloatStateOf(0f) }
+    val velocityTracker = remember { VelocityTracker() }
 
     // 整条 Dock 的按压缩放走通用 press 弹簧；只改绘制，不影响测量与子项命中。
     val pressSpring = spring<Float>(
@@ -140,6 +146,7 @@ fun PrismDock(
     )
 
     // P4：morph 跟按下走，按下即变透明；拖动只负责位移与点击保护。
+    // 轻点不额外播放脉冲：只保留按住期间的 morph，松手立刻回落。
     val morphProgress by animateFloatAsState(
         targetValue = if (isUltra && dockPressed) 1f else 0f,
         animationSpec = spring(
@@ -176,10 +183,14 @@ fun PrismDock(
     )
 
     // 水平位置始终是 baseLeft + dragOffset；morph 的横向放大由 graphicsLayer 以中心为轴完成。
+    // 按下或拖动时都用更硬更快的跟随弹簧，让指示器贴在手指下方，而不是缓动追赶。
     val indicatorLeft by animateFloatAsState(
         targetValue = baseLeft + dragOffset,
-        animationSpec = if (dragging) {
-            snap()
+        animationSpec = if (dragging || pressFollowing) {
+            spring(
+                dampingRatio = motion.dockDragFollowDamping,
+                stiffness = motion.dockDragFollowStiffness,
+            )
         } else {
             spring(
                 dampingRatio = motion.dockIndicatorDamping,
@@ -188,6 +199,11 @@ fun PrismDock(
         },
         label = "dockIndicatorLeft",
     )
+
+    // 选中态变化后清掉临时跟手位移，避免旧偏移残留到下一次点击。
+    LaunchedEffect(selectedIndex) {
+        dragOffset = 0f
+    }
 
     // ULTRA 落点：整条 Dock 先轻微放大，再用低阻尼 landing 弹簧弹回，形成一次“落地”回弹。
     // 其他档位不触发；切换档位时复位，避免残留缩放。
@@ -232,6 +248,32 @@ fun PrismDock(
     // 保持常态 78:56 的胶囊比例：X/Y 用同一个 1.18× 倍率等比放大，不单独拉高。
     val morphScale = 1f + (PrismDockSpec.MorphScale - 1f) * morphScaleProgress
 
+    // 拖动果冻：仅 ULTRA 生效。速度先经弹簧平滑，再转成 X 拉伸 / Y 压扁；
+    // 松手后 dragVelocityPxPerSec 归零，形变由同一弹簧回正。
+    val jellyVelocity by animateFloatAsState(
+        targetValue = if (isUltra && dragging) dragVelocityPxPerSec else 0f,
+        animationSpec = spring(
+            dampingRatio = motion.dockJellyDamping,
+            stiffness = motion.dockJellyStiffness,
+        ),
+        label = "dockJellyVelocity",
+    )
+    val velocityNorm = if (slotWidthPx > 0f) {
+        (jellyVelocity / slotWidthPx / 10f).coerceIn(-0.2f, 0.2f)
+    } else {
+        0f
+    }
+    val jellyScaleX = if (isUltra) {
+        (morphScale / (1f - velocityNorm * motion.dockJellyStretch)).coerceIn(0.90f, 1.35f)
+    } else {
+        morphScale
+    }
+    val jellyScaleY = if (isUltra) {
+        (morphScale * (1f - velocityNorm * motion.dockJellySquash)).coerceIn(0.90f, 1.35f)
+    } else {
+        morphScale
+    }
+
     val indicatorShape = RoundedCornerShape(percent = 50)
     val indicatorWidthDp = with(density) { animatedSlotWidth.toDp() }
 
@@ -258,15 +300,21 @@ fun PrismDock(
             .height(PrismDockSpec.Height)
             .onSizeChanged { dockWidthPx = it.width.toFloat() }
             // 只观察按下/抬起，不消费事件；放在 Initial pass 保证先于子项点击拿到手势。
-            .pointerInput(Unit) {
+            .pointerInput(baseLeft, dragRange, slotWidthPx, dockWidthPx, items.size, isRtl) {
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     val downAt = SystemClock.elapsedRealtime()
                     // 新一轮手势先清掉上一次留下的强回弹标记。
                     strongLanding = false
                     dockPressed = true
+                    pressFollowing = true
                     // 新手势开始即解除上一次拖动的点击保护。
                     dragMoved = false
+                    // 按下即可跟手：不等长按、不等 slop，指示器立刻接到手指落点。
+                    if (slotWidthPx > 0f) {
+                        val touchLeft = down.position.x - slotWidthPx / 2f
+                        dragOffset = (touchLeft - baseLeft).coerceIn(dragRange)
+                    }
                     try {
                         var anyPressed = true
                         while (anyPressed) {
@@ -279,24 +327,45 @@ fun PrismDock(
                             strongLanding = true
                         }
                         dockPressed = false
+                        pressFollowing = false
+                        // 松手必须回位：没有拖动时，临时跟手位移清零，指示器吸附回当前选中 Tab；
+                        // 拖动路径要等 onDragEnd 先按偏移算出目标槽位，不能提前清零。
+                        if (!dragging) {
+                            dragOffset = 0f
+                        }
                     }
                 }
             }
             .pointerInput(selectedIndex, items.size, dockWidthPx, slotWidthPx, isRtl) {
                 if (slotWidthPx <= 0f) return@pointerInput
-                detectHorizontalDragGestures(
-                    onDragStart = {
+                detectDragGestures(
+                    onDragStart = { offset ->
+                        // 按下即可跟手：越过触摸 slop 就把指示器接到手指落点，不再等长按计时。
+                        val touchLeft = offset.x - slotWidthPx / 2f
+                        dragOffset = (touchLeft - baseLeft).coerceIn(dragRange)
                         dragging = true
-                        dragOffset = 0f
-                        dragMoved = false
+                        dragMoved = true
                         // 拖动切换一定算“长按”路径，落点回弹给加成。
                         strongLanding = true
-                        lastHoveredSlot = selectedIndex
+                        lastHoveredSlot = slotIndexAt(
+                            xPx = offset.x,
+                            dockWidthPx = dockWidthPx,
+                            count = items.size,
+                            paddingPx = dockPaddingPx,
+                            rtl = isRtl,
+                        )
+                        velocityTracker.resetTracking()
+                        dragVelocityPxPerSec = 0f
                     },
-                    onHorizontalDrag = { change, dragAmount ->
+                    onDrag = { change, dragAmount ->
                         change.consume()
                         dragMoved = true
-                        dragOffset = (dragOffset + dragAmount).coerceIn(dragRange)
+                        dragOffset = (dragOffset + dragAmount.x).coerceIn(dragRange)
+                        velocityTracker.addPosition(
+                            change.uptimeMillis,
+                            Offset(change.position.x, 0f),
+                        )
+                        dragVelocityPxPerSec = velocityTracker.calculateVelocity().x
                         val hovered = slotIndexAt(
                             xPx = baseLeft + dragOffset + slotWidthPx / 2f,
                             dockWidthPx = dockWidthPx,
@@ -319,12 +388,16 @@ fun PrismDock(
                         )
                         dragging = false
                         dragOffset = 0f
+                        dragVelocityPxPerSec = 0f
+                        velocityTracker.resetTracking()
                         // 只在松手时切一次 Tab；拖动过程不触发导航。
                         if (target != selectedIndex) onSelect(target)
                     },
                     onDragCancel = {
                         dragging = false
                         dragOffset = 0f
+                        dragVelocityPxPerSec = 0f
+                        velocityTracker.resetTracking()
                     },
                 )
             }
@@ -462,8 +535,9 @@ fun PrismDock(
                         .zIndex(2f)
                         .graphicsLayer {
                             transformOrigin = TransformOrigin.Center
-                            scaleX = morphScale
-                            scaleY = morphScale
+                            // 果冻形变只在 ULTRA 叠加；STANDARD/OFF 仍是纯 morphScale（=1）。
+                            scaleX = jellyScaleX
+                            scaleY = jellyScaleY
                         }
                         // 不透明底：盖住下面的真实 Tab，lens 只显示自己采到的副本，避免重影。
                         .clip(indicatorShape)
@@ -522,12 +596,20 @@ fun PrismDock(
                         }
                         .width(indicatorWidthDp)
                         .height(PrismDockSpec.IndicatorHeight)
-                        // 指示器画在真实内容之上，避免 lens 采样与真实 Tab 叠成双重影像。
-                        .zIndex(2f)
+                        // ULTRA 的指示器盖住真实 Tab（lens 自行采样，避免重影）；
+                        // STANDARD/OFF 只有一层底色，必须留在内容层下面，否则会盖住 Tab 文字。
+                        .then(
+                            if (isUltra) {
+                                Modifier.zIndex(2f)
+                            } else {
+                                Modifier
+                            },
+                        )
                         .graphicsLayer {
                             transformOrigin = TransformOrigin.Center
-                            scaleX = morphScale
-                            scaleY = morphScale
+                            // 果冻形变只在 ULTRA 叠加；STANDARD/OFF 仍是纯 morphScale（=1）。
+                            scaleX = jellyScaleX
+                            scaleY = jellyScaleY
                         }
                         .clip(indicatorShape)
                         .background(morphTint)
@@ -561,7 +643,7 @@ fun PrismDock(
             }
         }
 
-        // 4) 内容层：声明在最后，但指示器有 zIndex(2f)，按压时会盖在内容之上。
+        // 4) 内容层：声明在最后；ULTRA 的指示器有 zIndex(2f) 会压在上面，STANDARD/OFF 则保持在下面。
         Row(
             modifier = Modifier
                 .fillMaxWidth()
