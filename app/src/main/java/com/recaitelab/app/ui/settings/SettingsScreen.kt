@@ -47,6 +47,7 @@ import com.recaitelab.app.domain.model.AppColorTheme
 import com.recaitelab.app.domain.model.AppDesignSystem
 import com.recaitelab.app.domain.model.AppearanceMode
 import com.recaitelab.app.domain.model.GlassQuality
+import com.recaitelab.app.domain.model.PRISM_SEED_FOLLOW_SYSTEM
 import com.recaitelab.app.domain.model.PrismColorStyle
 import com.recaitelab.app.ui.prism.PrismCard
 import com.recaitelab.app.ui.prism.PrismChip
@@ -315,7 +316,17 @@ private fun PrismOptionsSection(
             color = titleColor,
             modifier = Modifier.padding(top = 4.dp),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (state.isDynamicColorSupported) {
+                SettingsChoiceChip(
+                    label = stringResource(R.string.settings_prism_seed_follow_system),
+                    selected = state.prismSeedColor == PRISM_SEED_FOLLOW_SYSTEM,
+                    onClick = { onEvent(SettingsEvent.PrismSeedChange(PRISM_SEED_FOLLOW_SYSTEM)) },
+                )
+            }
             PrismSeedPresets.forEach { seed ->
                 val argb = seed.toArgbLong()
                 SeedSwatch(

@@ -44,3 +44,9 @@ enum class GlassQuality {
 
 /** Prism 默认种子色（品牌青绿）。 */
 const val DEFAULT_PRISM_SEED_ARGB: Long = 0xFF006A6A
+
+/**
+ * Prism 种子色的「跟随系统」标记：Android 12+ 时取 Monet 壁纸强调色作为种子色，
+ * 与 Material 3 的动态取色共用同一色源；低版本自动回退到 [DEFAULT_PRISM_SEED_ARGB]。
+ */
+const val PRISM_SEED_FOLLOW_SYSTEM: Long = -1L

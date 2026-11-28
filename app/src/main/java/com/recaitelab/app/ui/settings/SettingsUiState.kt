@@ -21,7 +21,7 @@ import java.util.UUID
  * @property isDynamicColorSupported 当前系统版本是否支持动态取色
  * @property designSystem 设计系统：Material 3 / Prism Glass
  * @property prismColorStyle Prism 配色风格（VIVID / TINTED / SOFT / MONOCHROME）
- * @property prismSeedColor Prism 种子色（ARGB Long）
+ * @property prismSeedColor Prism 种子色（ARGB Long；PRISM_SEED_FOLLOW_SYSTEM 表示跟随系统 Monet）
  * @property glassQuality 玻璃质量档位；T1 只保存，不启用效果
  */
 data class SettingsUiState(

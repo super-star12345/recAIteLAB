@@ -61,6 +61,7 @@ import com.recaitelab.app.domain.model.DEFAULT_PRISM_SEED_ARGB
 import com.recaitelab.app.domain.model.GlassQuality
 import com.recaitelab.app.domain.model.PrismColorStyle
 import com.recaitelab.app.ui.theme.RecAIteLABTheme
+import com.recaitelab.app.ui.theme.rememberPrismSeedColor
 import kotlinx.coroutines.launch
 
 /**
@@ -92,7 +93,7 @@ fun PrismPreviewScreen(
 
     PrismTheme(
         style = style,
-        seedColor = Color(seedColorArgb.toInt()),
+        seedColor = rememberPrismSeedColor(seedColorArgb),
         darkTheme = dark,
     ) {
         val colors = PrismTheme.colors

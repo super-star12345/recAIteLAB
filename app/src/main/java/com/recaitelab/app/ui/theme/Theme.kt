@@ -15,8 +15,10 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
@@ -25,6 +27,7 @@ import com.recaitelab.app.domain.model.AppDesignSystem
 import com.recaitelab.app.domain.model.AppearanceMode
 import com.recaitelab.app.domain.model.DEFAULT_PRISM_SEED_ARGB
 import com.recaitelab.app.domain.model.GlassQuality
+import com.recaitelab.app.domain.model.PRISM_SEED_FOLLOW_SYSTEM
 import com.recaitelab.app.domain.model.PrismColorStyle
 import com.recaitelab.app.ui.prism.LocalGlassQuality
 import com.recaitelab.app.ui.prism.PrismTheme
@@ -86,7 +89,7 @@ fun RecAIteLABTheme(
                 // 只注入 Prism token，不替换 MaterialTheme：正式页面按需读取 Prism 组件。
                 PrismTheme(
                     style = prismColorStyle,
-                    seedColor = Color(prismSeedColor.toInt()),
+                    seedColor = rememberPrismSeedColor(prismSeedColor),
                     darkTheme = darkTheme,
                     content = content,
                 )
@@ -95,6 +98,33 @@ fun RecAIteLABTheme(
             }
         }
     }
+}
+
+/**
+ * 解析 Prism 种子色。
+ *
+ * [raw] 为 [PRISM_SEED_FOLLOW_SYSTEM] 时取 Android 12+ 的 Monet 壁纸强调色，
+ * 与 Material 3 动态取色共用同一色源；低版本回退到默认青绿。其它值按存下来的 ARGB 使用。
+ */
+@Composable
+fun rememberPrismSeedColor(raw: Long): Color {
+    val context = LocalContext.current
+    return remember(raw, context) {
+        if (raw == PRISM_SEED_FOLLOW_SYSTEM) {
+            Color(monetSeedArgb(context))
+        } else {
+            Color(raw.toInt())
+        }
+    }
+}
+
+/** Android 12+ 的系统 Monet 强调色（壁纸种子色的近似值）；低版本返回 [DEFAULT_PRISM_SEED_ARGB]。 */
+private fun monetSeedArgb(context: Context): Int {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+        return DEFAULT_PRISM_SEED_ARGB.toInt()
+    }
+    val accent = runCatching { context.getColor(android.R.color.system_accent1_500) }.getOrNull()
+    return accent ?: dynamicLightColorScheme(context).primary.toArgb()
 }
 
 /**
