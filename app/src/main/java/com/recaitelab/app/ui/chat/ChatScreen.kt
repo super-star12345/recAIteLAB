@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -76,10 +77,12 @@ import com.recaitelab.app.domain.model.GlassQuality
 import com.recaitelab.app.ui.common.MarkdownText
 import com.recaitelab.app.ui.common.MarkdownTextStyle
 import com.recaitelab.app.ui.common.message
+import com.recaitelab.app.ui.prism.GlassStyle
 import com.recaitelab.app.ui.prism.LocalGlassQuality
 import com.recaitelab.app.ui.prism.PrismButton
 import com.recaitelab.app.ui.prism.PrismButtonStyle
 import com.recaitelab.app.ui.prism.PrismEmptyState
+import com.recaitelab.app.ui.prism.PrismFab
 import com.recaitelab.app.ui.prism.PrismSnapSheet
 import com.recaitelab.app.ui.prism.PrismTheme
 import com.recaitelab.app.ui.prism.prismGlassSurface
@@ -727,12 +730,20 @@ fun PrismChatOverlay(
     onStop: () -> Unit,
     onModelSelected: (UUID, String) -> Unit,
     onOpenSettings: () -> Unit,
+    onNewConversation: () -> Unit,
     onInputHeightChanged: (Dp) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showModelPicker by rememberSaveable { mutableStateOf(false) }
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val density = LocalDensity.current
+    // 键盘展开时 dock 被输入法盖住，输入框应贴着键盘；键盘收起时才需要为 dock 让位。
+    // 取两者的较大值，避免键盘开合瞬间在“让位 / 贴键盘”之间跳变。
+    val bottomInset = with(density) {
+        val imeBottom = WindowInsets.ime.getBottom(this)
+        val dockBottom = dockSpace.roundToPx()
+        maxOf(imeBottom, dockBottom).toDp()
+    }
 
     val providerName = state.activeProviderName
     val modelName = state.activeModel
@@ -743,16 +754,28 @@ fun PrismChatOverlay(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        PrismChatTopBar(
-            modelLabel = modelLabel,
-            onOpenPicker = { showModelPicker = true },
-            quality = quality,
-            hazeState = hazeState,
+        Row(
             modifier = Modifier
                 .align(Alignment.TopCenter)
+                .fillMaxWidth()
                 .padding(horizontal = 12.dp)
                 .padding(top = topInset + 8.dp),
-        )
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PrismChatTopBar(
+                modelLabel = modelLabel,
+                onOpenPicker = { showModelPicker = true },
+                quality = quality,
+                hazeState = hazeState,
+                modifier = Modifier.weight(1f),
+            )
+            PrismFab(
+                onClick = onNewConversation,
+                contentDescription = stringResource(R.string.history_new_conversation),
+                shadowElevation = GlassStyle.ShadowElevation,
+            )
+        }
 
         PrismChatInputBar(
             inputText = state.inputText,
@@ -766,8 +789,7 @@ fun PrismChatOverlay(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(horizontal = 20.dp)
-                .padding(bottom = dockSpace)
-                .imePadding()
+                .padding(bottom = bottomInset)
                 .onSizeChanged { size ->
                     onInputHeightChanged(with(density) { size.height.toDp() })
                 },

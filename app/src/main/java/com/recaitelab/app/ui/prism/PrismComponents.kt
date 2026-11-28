@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 
@@ -249,6 +250,7 @@ fun PrismFab(
     onClick: () -> Unit,
     contentDescription: String,
     modifier: Modifier = Modifier,
+    shadowElevation: Dp = 6.dp,
 ) {
     val colors = PrismTheme.colors
     Surface(
@@ -258,7 +260,7 @@ fun PrismFab(
         shape = PrismTheme.shapes.pill,
         color = colors.primary,
         contentColor = colors.onPrimary,
-        shadowElevation = 6.dp,
+        shadowElevation = shadowElevation,
     ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Icon(

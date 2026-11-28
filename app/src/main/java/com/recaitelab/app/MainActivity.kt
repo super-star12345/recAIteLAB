@@ -296,6 +296,7 @@ private fun AppRoot(settingsViewModel: SettingsViewModel) {
                     onStop = chatViewModel::stop,
                     onModelSelected = chatViewModel::selectModel,
                     onOpenSettings = { navController.navigateToTab(SettingsRoute) },
+                    onNewConversation = chatViewModel::startNewConversation,
                     onInputHeightChanged = { chatInputHeight.value = it },
                     modifier = Modifier.fillMaxSize(),
                 )
