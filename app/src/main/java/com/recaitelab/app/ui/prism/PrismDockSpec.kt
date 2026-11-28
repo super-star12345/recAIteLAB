@@ -50,5 +50,5 @@ object PrismDockSpec {
     const val DarkTintAlpha = 0.50f
 
     /** ULTRA 选中指示器的静止底色强度；按压时随 morphProgress 淡出到 0。 */
-    const val IndicatorTintAlpha = 0.20f
+    const val IndicatorTintAlpha = 0.42f
 }
