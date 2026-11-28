@@ -54,8 +54,8 @@ android {
         applicationId = "com.recaitelab.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 451
-        versionName = "4.5.1"
+        versionCode = 517
+        versionName = "5.1.7"
     }
 
     signingConfigs {
