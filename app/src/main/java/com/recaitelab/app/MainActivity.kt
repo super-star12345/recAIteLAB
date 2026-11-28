@@ -15,6 +15,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.AutoStories
@@ -46,6 +48,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -79,6 +83,7 @@ import com.recaitelab.app.ui.knowledge.KnowledgeDetailScreen
 import com.recaitelab.app.ui.knowledge.KnowledgeDetailViewModel
 import com.recaitelab.app.ui.knowledge.KnowledgeScreen
 import com.recaitelab.app.ui.knowledge.KnowledgeViewModel
+import com.recaitelab.app.ui.knowledge.PrismKnowledgeSearchBar
 import com.recaitelab.app.ui.navigation.ChatRoute
 import com.recaitelab.app.ui.navigation.HistoryRoute
 import com.recaitelab.app.ui.navigation.KnowledgeDetailRoute
@@ -182,6 +187,10 @@ private fun AppRoot(settingsViewModel: SettingsViewModel) {
             ?.hierarchy
             ?.any { destination -> destination.hasRoute(ChatRoute::class) }
             ?: true
+        val knowledgeActive = currentDestination
+            ?.hierarchy
+            ?.any { destination -> destination.hasRoute(KnowledgeRoute::class) }
+            ?: false
 
         // 整页 NavHost 作为 Haze source；顶栏/输入区/Sheet 在 NavHost 外层绘制，
         // 因此可以采样整页内容，而不会被 source 的子树裁掉。
@@ -190,13 +199,59 @@ private fun AppRoot(settingsViewModel: SettingsViewModel) {
             LocalPrismChatInputHeight provides chatInputHeight.value,
         ) {
             Box(modifier = Modifier.fillMaxSize().background(backdrop)) {
+                // 一级 Tab 支持左右滑动切换：横向拖动超过阈值 / 快速甩动后切到相邻 Tab，
+                // 页面由下面的方向性滑动转场负责过渡。二级页不参与，保留原有返回手势。
+                val currentTabIndex = topLevelTabs.indexOfFirst { tab ->
+                    currentDestination
+                        ?.hierarchy
+                        ?.any { destination -> destination.hasRoute(tab.route::class) } == true
+                }
                 NavHost(
                     navController = navController,
                     startDestination = ChatRoute,
                     modifier = Modifier
                         .fillMaxSize()
                         .hazeSource(hazeState)
-                        .layerBackdrop(pageBackdrop),
+                        .layerBackdrop(pageBackdrop)
+                        .pointerInput(currentTabIndex) {
+                            if (currentTabIndex < 0) return@pointerInput
+                            val velocityTracker = VelocityTracker()
+                            var dragTotal = 0f
+                            detectHorizontalDragGestures(
+                                onDragStart = {
+                                    velocityTracker.resetTracking()
+                                    dragTotal = 0f
+                                },
+                                onHorizontalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    velocityTracker.addPosition(change.uptimeMillis, change.position)
+                                    dragTotal += dragAmount
+                                },
+                                onDragEnd = {
+                                    val velocityX = velocityTracker.calculateVelocity().x
+                                    val dragThreshold = 64.dp.toPx()
+                                    val flingThreshold = 900f
+                                    when {
+                                        dragTotal < -dragThreshold || velocityX < -flingThreshold -> {
+                                            if (currentTabIndex < topLevelTabs.lastIndex) {
+                                                navController.navigateToTab(
+                                                    topLevelTabs[currentTabIndex + 1].route,
+                                                )
+                                            }
+                                        }
+
+                                        dragTotal > dragThreshold || velocityX > flingThreshold -> {
+                                            if (currentTabIndex > 0) {
+                                                navController.navigateToTab(
+                                                    topLevelTabs[currentTabIndex - 1].route,
+                                                )
+                                            }
+                                        }
+                                    }
+                                },
+                                onDragCancel = {},
+                            )
+                        },
                 enterTransition = { prismEnter() },
                 exitTransition = { prismExit() },
                 popEnterTransition = { prismPopEnter() },
@@ -243,6 +298,21 @@ private fun AppRoot(settingsViewModel: SettingsViewModel) {
                     onOpenSettings = { navController.navigateToTab(SettingsRoute) },
                     onInputHeightChanged = { chatInputHeight.value = it },
                     modifier = Modifier.fillMaxSize(),
+                )
+            }
+            if (knowledgeActive) {
+                PrismKnowledgeSearchHost(
+                    viewModel = knowledgeViewModel,
+                    quality = glassQuality,
+                    hazeState = hazeState,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(horizontal = PrismDockSpec.HorizontalMargin)
+                        .padding(
+                            top = WindowInsets.statusBars
+                                .asPaddingValues()
+                                .calculateTopPadding() + 64.dp + 8.dp,
+                        ),
                 )
             }
             }
@@ -384,7 +454,7 @@ private fun NavGraphBuilder.appDestinations(
     }
 }
 
-/** Prism 一级 Tab 转场：轻量 fade-through，不做整屏横向滑动。 */
+/** Prism 一级 Tab 转场：Tab 之间整屏横向滑动，二级页保留原 fade/slide。 */
 private val prismTransitionMotion = PrismMotion()
 
 private fun prismSpringInt(): SpringSpec<IntOffset> = spring(
@@ -400,11 +470,26 @@ private fun prismSpringFloat(): SpringSpec<Float> = spring(
 private fun NavDestination.isTopLevelDestination(): Boolean =
     topLevelTabs.any { tab -> hasRoute(tab.route::class) }
 
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.tabIndexOf(
+    entry: NavBackStackEntry,
+): Int = topLevelTabs.indexOfFirst { tab -> entry.destination.hasRoute(tab.route::class) }
+
+/** 目标 Tab 在源 Tab 右侧时，页面从右侧推入；返回时反向。 */
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.isForwardTabChange(): Boolean =
+    tabIndexOf(targetState) > tabIndexOf(initialState)
+
 private fun AnimatedContentTransitionScope<NavBackStackEntry>.prismEnter(): EnterTransition {
     val targetTab = targetState.destination.isTopLevelDestination()
     val initialTab = initialState.destination.isTopLevelDestination()
     return when {
-        targetTab && initialTab -> fadeIn(animationSpec = tween(200))
+        targetTab && initialTab -> {
+            val forward = isForwardTabChange()
+            slideInHorizontally(
+                animationSpec = prismSpringInt(),
+                initialOffsetX = { fullWidth -> if (forward) fullWidth else -fullWidth },
+            ) + fadeIn(animationSpec = tween(180), initialAlpha = 0.92f)
+        }
+
         targetTab -> slideInHorizontally(
             animationSpec = prismSpringInt(),
             initialOffsetX = { fullWidth -> -fullWidth * 3 / 10 },
@@ -421,7 +506,14 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.prismExit(): ExitT
     val targetTab = targetState.destination.isTopLevelDestination()
     val initialTab = initialState.destination.isTopLevelDestination()
     return when {
-        targetTab && initialTab -> fadeOut(animationSpec = tween(160))
+        targetTab && initialTab -> {
+            val forward = isForwardTabChange()
+            slideOutHorizontally(
+                animationSpec = prismSpringInt(),
+                targetOffsetX = { fullWidth -> if (forward) -fullWidth else fullWidth },
+            ) + fadeOut(animationSpec = tween(180), targetAlpha = 0.92f)
+        }
+
         else -> slideOutHorizontally(
             animationSpec = prismSpringInt(),
             targetOffsetX = { fullWidth -> -fullWidth * 3 / 10 },
@@ -430,13 +522,23 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.prismExit(): ExitT
 }
 
 private fun AnimatedContentTransitionScope<NavBackStackEntry>.prismPopEnter(): EnterTransition {
-    return if (targetState.destination.isTopLevelDestination()) {
-        slideInHorizontally(
+    val targetTab = targetState.destination.isTopLevelDestination()
+    val initialTab = initialState.destination.isTopLevelDestination()
+    return when {
+        targetTab && initialTab -> {
+            val forward = isForwardTabChange()
+            slideInHorizontally(
+                animationSpec = prismSpringInt(),
+                initialOffsetX = { fullWidth -> if (forward) fullWidth else -fullWidth },
+            ) + fadeIn(animationSpec = tween(180), initialAlpha = 0.92f)
+        }
+
+        targetTab -> slideInHorizontally(
             animationSpec = prismSpringInt(),
             initialOffsetX = { fullWidth -> -fullWidth * 3 / 10 },
         ) + fadeIn(animationSpec = prismSpringFloat(), initialAlpha = 0.9f)
-    } else {
-        slideInHorizontally(
+
+        else -> slideInHorizontally(
             animationSpec = prismSpringInt(),
             initialOffsetX = { fullWidth -> fullWidth },
         )
@@ -444,10 +546,18 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.prismPopEnter(): E
 }
 
 private fun AnimatedContentTransitionScope<NavBackStackEntry>.prismPopExit(): ExitTransition {
-    return if (initialState.destination.isTopLevelDestination()) {
-        fadeOut(animationSpec = tween(160))
-    } else {
-        slideOutHorizontally(
+    val targetTab = targetState.destination.isTopLevelDestination()
+    val initialTab = initialState.destination.isTopLevelDestination()
+    return when {
+        targetTab && initialTab -> {
+            val forward = isForwardTabChange()
+            slideOutHorizontally(
+                animationSpec = prismSpringInt(),
+                targetOffsetX = { fullWidth -> if (forward) -fullWidth else fullWidth },
+            ) + fadeOut(animationSpec = tween(180), targetAlpha = 0.92f)
+        }
+
+        else -> slideOutHorizontally(
             animationSpec = prismSpringInt(),
             targetOffsetX = { fullWidth -> fullWidth },
         )
@@ -535,6 +645,26 @@ private fun KnowledgeDestination(
         onConfirmDelete = viewModel::confirmDelete,
         onCancelDelete = viewModel::cancelDelete,
         onErrorShown = viewModel::onErrorShown,
+    )
+}
+
+/**
+ * 知识库悬浮搜索胶囊的宿主：只在这里收集知识库状态，避免整页重组。
+ */
+@Composable
+private fun PrismKnowledgeSearchHost(
+    viewModel: KnowledgeViewModel,
+    quality: GlassQuality,
+    hazeState: HazeState,
+    modifier: Modifier = Modifier,
+) {
+    val state by viewModel.uiState.collectAsState()
+    PrismKnowledgeSearchBar(
+        query = state.query,
+        onQueryChange = viewModel::onQueryChange,
+        quality = quality,
+        hazeState = hazeState,
+        modifier = modifier,
     )
 }
 

@@ -52,7 +52,6 @@ import com.recaitelab.app.ui.prism.PrismCard
 import com.recaitelab.app.ui.prism.PrismConfirmDialog
 import com.recaitelab.app.ui.prism.PrismEmptyState
 import com.recaitelab.app.ui.prism.PrismIconButton
-import com.recaitelab.app.ui.prism.PrismSearchField
 import com.recaitelab.app.ui.prism.PrismTag
 import com.recaitelab.app.ui.prism.PrismTheme
 import com.recaitelab.app.ui.prism.PrismTopBar
@@ -108,17 +107,7 @@ fun KnowledgeScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            if (isPrism) {
-                PrismSearchField(
-                    value = state.query,
-                    onValueChange = onQueryChange,
-                    hint = stringResource(R.string.knowledge_search_hint),
-                    clearDescription = stringResource(R.string.knowledge_search_clear),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                )
-            } else {
+            if (!isPrism) {
                 OutlinedTextField(
                     value = state.query,
                     onValueChange = onQueryChange,
@@ -176,6 +165,7 @@ fun KnowledgeScreen(
                             entries = state.entries,
                             isPrism = isPrism,
                             dockSpace = dockSpace,
+                            topPadding = if (isPrism) 72.dp else 8.dp,
                             onOpenEntry = onOpenEntry,
                             onRequestDelete = onRequestDelete,
                         )
@@ -200,6 +190,7 @@ private fun KnowledgeList(
     entries: List<KnowledgeEntryUiModel>,
     isPrism: Boolean,
     dockSpace: androidx.compose.ui.unit.Dp,
+    topPadding: androidx.compose.ui.unit.Dp,
     onOpenEntry: (Long) -> Unit,
     onRequestDelete: (KnowledgeEntryUiModel) -> Unit,
 ) {
@@ -208,7 +199,7 @@ private fun KnowledgeList(
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
-            top = 8.dp,
+            top = topPadding,
             bottom = if (isPrism) 8.dp + dockSpace else 8.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
