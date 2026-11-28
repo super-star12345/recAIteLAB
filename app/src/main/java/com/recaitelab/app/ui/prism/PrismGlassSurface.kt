@@ -32,6 +32,8 @@ val LocalGlassQuality = staticCompositionLocalOf { GlassQuality.STANDARD }
  * 所有材质参数都带有与历史行为一致的默认值；只有显式传参的调用点（如 ULTRA Dock）
  * 才会偏离 [GlassStyle]。调用方负责把 `hazeSource` 放在该表面背后的内容上；
  * 本 Modifier 不创建模糊层缓存，HazeState 由页面 `remember`，滚动时不会重建。
+ *
+ * ULTRA 在浅色主题下不加投影：透明胶囊叠在白底上时 8dp 阴影会形成一圈脏灰边。
  */
 @Composable
 fun Modifier.prismGlassSurface(
@@ -55,6 +57,20 @@ fun Modifier.prismGlassSurface(
     val highlight = Color.White.copy(alpha = if (colors.isDark) 0.20f else 0.60f)
 
     return if (useGlass) {
+        // ULTRA 浅色主题：白底上 8dp 黑影会形成一圈脏灰边；改用更大模糊 + 低透明度，
+        // 只向胶囊外侧扩散一层柔和阴影，不压暗内部。
+        val ultraLight = quality == GlassQuality.ULTRA && !colors.isDark
+        val surfaceElevation = if (ultraLight) GlassStyle.UltraLightShadowElevation else shadowElevation
+        val ambient = if (ultraLight) {
+            Color.Black.copy(alpha = GlassStyle.UltraLightShadowAmbientAlpha)
+        } else {
+            shadowAmbientColor
+        }
+        val spot = if (ultraLight) {
+            Color.Black.copy(alpha = GlassStyle.UltraLightShadowSpotAlpha)
+        } else {
+            shadowSpotColor
+        }
         val style = remember(colors, hazeBackground, blurRadius, tintAlphaLight, tintAlphaDark) {
             val tintAlpha = if (colors.isDark) tintAlphaDark else tintAlphaLight
             HazeStyle(
@@ -68,12 +84,18 @@ fun Modifier.prismGlassSurface(
             )
         }
         this
-            .shadow(
-                elevation = shadowElevation,
-                shape = shape,
-                clip = false,
-                ambientColor = shadowAmbientColor,
-                spotColor = shadowSpotColor,
+            .then(
+                if (surfaceElevation > 0.dp) {
+                    Modifier.shadow(
+                        elevation = surfaceElevation,
+                        shape = shape,
+                        clip = false,
+                        ambientColor = ambient,
+                        spotColor = spot,
+                    )
+                } else {
+                    Modifier
+                },
             )
             .clip(shape)
             .hazeEffect(state = hazeState, style = style)

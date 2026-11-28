@@ -17,6 +17,16 @@ object GlassStyle {
     val BorderWidth = 1.dp
     val ShadowElevation = 8.dp
 
+    /**
+     * ULTRA 浅色：白底上向外扩散的柔和投影。
+     *
+     * 用较大的模糊半径 + 很低的阴影颜色不透明度，让阴影只在胶囊外侧散开一圈，
+     * 不压暗内部；默认 8dp 黑影在白底上会形成一圈脏灰边。
+     */
+    val UltraLightShadowElevation = 20.dp
+    const val UltraLightShadowAmbientAlpha = 0.50f
+    const val UltraLightShadowSpotAlpha = 0.75f
+
     /** tint 的不透明度：浅色稍低、深色稍高，保证文字可读。 */
     const val LightTintAlpha = 0.45f
     const val DarkTintAlpha = 0.55f

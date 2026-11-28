@@ -42,6 +42,7 @@ import com.recaitelab.app.domain.model.GlassQuality
 import com.recaitelab.app.ui.common.MarkdownText
 import com.recaitelab.app.ui.common.MarkdownTextStyle
 import com.recaitelab.app.ui.prism.GlassStyle
+import com.recaitelab.app.ui.prism.PrismDockSpec
 import com.recaitelab.app.ui.prism.PrismTheme
 import com.recaitelab.app.ui.prism.prismGlassSurface
 import com.recaitelab.app.ui.prism.prismPressFeedback
@@ -64,16 +65,21 @@ fun PrismChatTopBar(
 ) {
     val colors = PrismTheme.colors
     val shapes = PrismTheme.shapes
+    val isUltra = quality == GlassQuality.ULTRA
     Row(
         modifier = modifier
             .fillMaxWidth()
             .prismGlassSurface(
                 quality = quality,
                 hazeState = hazeState,
-                shape = shapes.large,
+                shape = shapes.pill,
                 shadowElevation = GlassStyle.ShadowElevation,
-                showBorder = false,
-                hazeBackground = colors.surfaceHigh,
+                showBorder = isUltra,
+                hazeBackground = if (isUltra) Color.Transparent else colors.surfaceHigh,
+                blurRadius = if (isUltra) PrismDockSpec.BlurRadius else GlassStyle.BlurRadius,
+                tintAlphaLight = if (isUltra) PrismDockSpec.LightTintAlpha else GlassStyle.LightTintAlpha,
+                tintAlphaDark = if (isUltra) PrismDockSpec.DarkTintAlpha else GlassStyle.DarkTintAlpha,
+                glassInUltra = isUltra,
             )
             .height(56.dp)
             .padding(horizontal = 12.dp),
@@ -178,6 +184,7 @@ fun PrismChatInputBar(
 ) {
     val colors = PrismTheme.colors
     val shapes = PrismTheme.shapes
+    val isUltra = quality == GlassQuality.ULTRA
     val inputEnabled = !isGenerating && !isLoadingHistory
     val actionEnabled = !isLoadingHistory && (isGenerating || inputText.isNotBlank())
 
@@ -187,10 +194,14 @@ fun PrismChatInputBar(
             .prismGlassSurface(
                 quality = quality,
                 hazeState = hazeState,
-                shape = shapes.large,
+                shape = shapes.pill,
                 shadowElevation = GlassStyle.ShadowElevation,
-                showBorder = false,
-                hazeBackground = colors.surfaceHigh,
+                showBorder = isUltra,
+                hazeBackground = if (isUltra) Color.Transparent else colors.surfaceHigh,
+                blurRadius = if (isUltra) PrismDockSpec.BlurRadius else GlassStyle.BlurRadius,
+                tintAlphaLight = if (isUltra) PrismDockSpec.LightTintAlpha else GlassStyle.LightTintAlpha,
+                tintAlphaDark = if (isUltra) PrismDockSpec.DarkTintAlpha else GlassStyle.DarkTintAlpha,
+                glassInUltra = isUltra,
             )
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.Bottom,
