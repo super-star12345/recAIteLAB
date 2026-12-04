@@ -68,6 +68,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.recaitelab.app.di.AppContainer
@@ -298,6 +299,7 @@ private fun AppRoot(settingsViewModel: SettingsViewModel) {
                     onOpenSettings = { navController.navigateToTab(SettingsRoute) },
                     onNewConversation = chatViewModel::startNewConversation,
                     onInputHeightChanged = { chatInputHeight.value = it },
+                    backdrop = pageBackdrop,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -306,6 +308,7 @@ private fun AppRoot(settingsViewModel: SettingsViewModel) {
                     viewModel = knowledgeViewModel,
                     quality = glassQuality,
                     hazeState = hazeState,
+                    backdrop = pageBackdrop,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(horizontal = PrismDockSpec.HorizontalMargin)
@@ -657,6 +660,7 @@ private fun PrismKnowledgeSearchHost(
     viewModel: KnowledgeViewModel,
     quality: GlassQuality,
     hazeState: HazeState,
+    backdrop: Backdrop? = null,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -665,6 +669,7 @@ private fun PrismKnowledgeSearchHost(
         onQueryChange = viewModel::onQueryChange,
         quality = quality,
         hazeState = hazeState,
+        backdrop = backdrop,
         modifier = modifier,
     )
 }

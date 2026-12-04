@@ -25,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.Backdrop
 import com.recaitelab.app.R
 import com.recaitelab.app.domain.model.GlassQuality
 import com.recaitelab.app.ui.prism.GlassStyle
@@ -37,7 +38,7 @@ import dev.chrisbanes.haze.HazeState
  * 知识库悬浮搜索胶囊（仅 Prism Glass）。
  *
  * 与对话页输入框同款玻璃参数：STANDARD 走 surfaceHigh 玻璃，ULTRA 走透明玻璃 + 细描边，
- * 由调用方放在 NavHost 外层，因此可以采样整页内容。
+ * 由调用方放在 NavHost 外层，因此可以采样整页内容；ULTRA 额外传入 backdrop 叠加微弱折射。
  */
 @Composable
 fun PrismKnowledgeSearchBar(
@@ -45,6 +46,7 @@ fun PrismKnowledgeSearchBar(
     onQueryChange: (String) -> Unit,
     quality: GlassQuality,
     hazeState: HazeState,
+    backdrop: Backdrop? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = PrismTheme.colors
@@ -73,6 +75,7 @@ fun PrismKnowledgeSearchBar(
                     GlassStyle.DarkTintAlpha
                 },
                 glassInUltra = isUltra,
+                refractionBackdrop = backdrop,
             )
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,

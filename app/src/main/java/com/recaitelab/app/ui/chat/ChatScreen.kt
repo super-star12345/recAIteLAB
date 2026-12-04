@@ -71,6 +71,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.onSizeChanged
+import com.kyant.backdrop.Backdrop
 import com.recaitelab.app.R
 import com.recaitelab.app.domain.model.AppDesignSystem
 import com.recaitelab.app.domain.model.GlassQuality
@@ -732,6 +733,7 @@ fun PrismChatOverlay(
     onOpenSettings: () -> Unit,
     onNewConversation: () -> Unit,
     onInputHeightChanged: (Dp) -> Unit,
+    backdrop: Backdrop? = null,
     modifier: Modifier = Modifier,
 ) {
     var showModelPicker by rememberSaveable { mutableStateOf(false) }
@@ -768,6 +770,7 @@ fun PrismChatOverlay(
                 onOpenPicker = { showModelPicker = true },
                 quality = quality,
                 hazeState = hazeState,
+                backdrop = backdrop,
                 modifier = Modifier.weight(1f),
             )
             PrismFab(
@@ -786,6 +789,7 @@ fun PrismChatOverlay(
             onStop = onStop,
             quality = quality,
             hazeState = hazeState,
+            backdrop = backdrop,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(horizontal = 20.dp)

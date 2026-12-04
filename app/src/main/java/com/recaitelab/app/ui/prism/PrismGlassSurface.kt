@@ -1,5 +1,6 @@
 package com.recaitelab.app.ui.prism
 
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.runtime.Composable
@@ -13,6 +14,10 @@ import androidx.compose.ui.graphics.DefaultShadowColor
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
 import com.recaitelab.app.domain.model.GlassQuality
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
@@ -26,7 +31,9 @@ val LocalGlassQuality = staticCompositionLocalOf { GlassQuality.STANDARD }
  * 玻璃表面：
  * - STANDARD：背景模糊 + 半透明 tint + 1dp 高光 + 阴影，低版本由 Haze 自动 scrim 降级；
  * - ULTRA：默认仍是历史的不透明 surfaceHigh，只有显式传 `glassInUltra = true` 的表面
- *   （当前仅 Prism Dock）才走玻璃分支，避免波及 ULTRA 下的顶栏 / 输入区 / Sheet；
+ *   （Prism Dock、对话顶栏/输入区、知识库搜索胶囊）才走玻璃分支；
+ *   传入 `refractionBackdrop` 时改用 Backdrop 采样，并在模糊之上叠加一层很弱的 lens 折射
+ *   （仅 API 33+；低版本或无 backdrop 时回落到 Haze）；
  * - OFF：不透明 surfaceHigh + 1dp 描边 + 轻阴影。
  *
  * 所有材质参数都带有与历史行为一致的默认值；只有显式传参的调用点（如 ULTRA Dock）
@@ -50,6 +57,7 @@ fun Modifier.prismGlassSurface(
     tintAlphaDark: Float = GlassStyle.DarkTintAlpha,
     borderWidth: Dp = GlassStyle.BorderWidth,
     glassInUltra: Boolean = false,
+    refractionBackdrop: Backdrop? = null,
 ): Modifier {
     val colors = PrismTheme.colors
     val useGlass = quality == GlassQuality.STANDARD ||
@@ -57,6 +65,7 @@ fun Modifier.prismGlassSurface(
     val highlight = Color.White.copy(alpha = if (colors.isDark) 0.20f else 0.60f)
 
     return if (useGlass) {
+        val tintAlpha = if (colors.isDark) tintAlphaDark else tintAlphaLight
         // ULTRA 浅色主题：白底上 8dp 黑影会形成一圈脏灰边；改用更大模糊 + 低透明度，
         // 只向胶囊外侧扩散一层柔和阴影，不压暗内部。
         val ultraLight = quality == GlassQuality.ULTRA && !colors.isDark
@@ -71,8 +80,12 @@ fun Modifier.prismGlassSurface(
         } else {
             shadowSpotColor
         }
+        // 只有 ULTRA 的显式玻璃表面才做折射；STANDARD 仍走 Haze，避免改变既有观感。
+        val useRefraction = quality == GlassQuality.ULTRA &&
+            glassInUltra &&
+            refractionBackdrop != null &&
+            isRuntimeShaderSupported()
         val style = remember(colors, hazeBackground, blurRadius, tintAlphaLight, tintAlphaDark) {
-            val tintAlpha = if (colors.isDark) tintAlphaDark else tintAlphaLight
             HazeStyle(
                 // 顶栏/输入区默认不加 surface 白底；Sheet 显式传承托色。
                 backgroundColor = hazeBackground,
@@ -98,7 +111,32 @@ fun Modifier.prismGlassSurface(
                 },
             )
             .clip(shape)
-            .hazeEffect(state = hazeState, style = style)
+            .then(
+                if (useRefraction) {
+                    Modifier.drawBackdrop(
+                        backdrop = refractionBackdrop!!,
+                        shape = { shape },
+                        effects = {
+                            blur(radius = blurRadius.toPx())
+                            // 很弱的折射：只让边缘微微扭曲，并带一点色散。
+                            lens(
+                                refractionHeight = 8.dp.toPx(),
+                                refractionAmount = 12.dp.toPx(),
+                                depthEffect = true,
+                                chromaticAberration = true,
+                            )
+                        },
+                        highlight = null,
+                        shadow = null,
+                        innerShadow = null,
+                        onDrawSurface = {
+                            drawRect(colors.background.copy(alpha = tintAlpha))
+                        },
+                    )
+                } else {
+                    Modifier.hazeEffect(state = hazeState, style = style)
+                },
+            )
             .then(
                 if (showBorder) {
                     Modifier.border(borderWidth, highlight, shape)
@@ -114,3 +152,7 @@ fun Modifier.prismGlassSurface(
             .border(GlassStyle.BorderWidth, colors.outlineVariant, shape)
     }
 }
+
+/** API 33 起才有可稳定使用的 RuntimeShader；低版本回落 Haze。 */
+private fun isRuntimeShaderSupported(): Boolean =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU

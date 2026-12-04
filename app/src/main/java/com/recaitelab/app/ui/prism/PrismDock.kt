@@ -434,6 +434,7 @@ fun PrismDock(
                         GlassStyle.DarkTintAlpha
                     },
                     glassInUltra = isUltra,
+                    refractionBackdrop = pageBackdrop,
                 ),
         ) {
             // 顶部高光：仅 ULTRA；位于玻璃层之上、内容之下，只是绘制，不参与命中测试。

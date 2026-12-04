@@ -46,6 +46,7 @@ import com.recaitelab.app.ui.prism.PrismDockSpec
 import com.recaitelab.app.ui.prism.PrismTheme
 import com.recaitelab.app.ui.prism.prismGlassSurface
 import com.recaitelab.app.ui.prism.prismPressFeedback
+import com.kyant.backdrop.Backdrop
 import dev.chrisbanes.haze.HazeState
 
 /**
@@ -61,6 +62,7 @@ fun PrismChatTopBar(
     onOpenPicker: () -> Unit,
     quality: GlassQuality,
     hazeState: HazeState,
+    backdrop: Backdrop? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = PrismTheme.colors
@@ -80,6 +82,7 @@ fun PrismChatTopBar(
                 tintAlphaLight = if (isUltra) PrismDockSpec.LightTintAlpha else GlassStyle.LightTintAlpha,
                 tintAlphaDark = if (isUltra) PrismDockSpec.DarkTintAlpha else GlassStyle.DarkTintAlpha,
                 glassInUltra = isUltra,
+                refractionBackdrop = backdrop,
             )
             .height(56.dp)
             .padding(horizontal = 12.dp),
@@ -180,6 +183,7 @@ fun PrismChatInputBar(
     onStop: () -> Unit,
     quality: GlassQuality,
     hazeState: HazeState,
+    backdrop: Backdrop? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = PrismTheme.colors
@@ -202,6 +206,7 @@ fun PrismChatInputBar(
                 tintAlphaLight = if (isUltra) PrismDockSpec.LightTintAlpha else GlassStyle.LightTintAlpha,
                 tintAlphaDark = if (isUltra) PrismDockSpec.DarkTintAlpha else GlassStyle.DarkTintAlpha,
                 glassInUltra = isUltra,
+                refractionBackdrop = backdrop,
             )
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.Bottom,
