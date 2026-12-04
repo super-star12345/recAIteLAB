@@ -93,8 +93,6 @@
     <string name="settings_glass_off">关闭</string>
     <string name="settings_glass_standard">标准</string>
     <string name="settings_glass_ultra">极致</string>
-    <string name="settings_prism_glass_hint">本阶段仅保存设置，不启用玻璃效果</string>
-    <string name="settings_design_hint">T1 仅提供静态预览；聊天、历史、知识库页面将在 T4 接入 Prism。</string>
     <string name="settings_prism_preview">Prism 主题预览</string>
     <string name="settings_prism_preview_summary">卡片、列表行、按钮、顶栏与底栏</string>
     <string name="prism_preview_title">Prism 主题预览</string>

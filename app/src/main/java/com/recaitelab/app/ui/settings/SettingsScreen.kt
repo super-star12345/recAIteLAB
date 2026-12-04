@@ -257,17 +257,6 @@ private fun DesignSystemSection(
                 )
             }
         }
-        if (state.designSystem == AppDesignSystem.PRISM_GLASS) {
-            Text(
-                text = stringResource(R.string.settings_design_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = if (isPrismMode()) {
-                    PrismTheme.colors.onSurfaceVariant
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
-        }
     }
 }
 
@@ -354,11 +343,6 @@ private fun PrismOptionsSection(
                 )
             }
         }
-        Text(
-            text = stringResource(R.string.settings_prism_glass_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = bodyColor,
-        )
     }
 }
 
