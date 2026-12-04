@@ -42,7 +42,7 @@ import org.intellij.markdown.ast.getTextInNode
 /**
  * Markdown 文本的展示场景。
  *
- * - [ARTICLE]：知识详情等长文阅读场景，沿用 Markdown 库默认的文章级标题字号；
+ * - [ARTICLE]：知识详情等长文阅读场景，标题按文章层级收紧（H1 ≈ 24sp，H2 ≈ 22sp）；
  * - [CHAT]：对话页助手气泡，使用更紧凑的标题层级，避免 H1/H2 过大。
  */
 enum class MarkdownTextStyle {
@@ -71,7 +71,15 @@ fun MarkdownText(
         )
     }
     val typography = when (style) {
-        MarkdownTextStyle.ARTICLE -> markdownTypography()
+        // 长文阅读：知识详情页的 Markdown 标题按文章层级收紧，避免 H1/H2 比页面标题还大。
+        MarkdownTextStyle.ARTICLE -> markdownTypography(
+            h1 = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+            h2 = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+            h3 = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            h4 = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+            h5 = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+            h6 = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+        )
         // 对话紧凑样式：只收紧标题字号/行高，不改全局 Typography 和正文块间距。
         MarkdownTextStyle.CHAT -> markdownTypography(
             h1 = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
