@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -14,6 +15,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -39,8 +41,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -207,6 +211,13 @@ private fun AppRoot(settingsViewModel: SettingsViewModel) {
                         ?.hierarchy
                         ?.any { destination -> destination.hasRoute(tab.route::class) } == true
                 }
+                // 顶栏/输入区/知识库搜索框在 NavHost 之外，这里记录上一次的 Tab，
+                // 让它们跟随页面用同一个方向与弹簧滑入/滑出，而不是直接出现或消失。
+                var lastTabIndex by remember { mutableIntStateOf(currentTabIndex) }
+                val previousTabIndex = lastTabIndex
+                val overlaySlides = previousTabIndex >= 0 && currentTabIndex >= 0
+                val overlayForward = currentTabIndex >= previousTabIndex
+                LaunchedEffect(currentTabIndex) { lastTabIndex = currentTabIndex }
                 NavHost(
                     navController = navController,
                     startDestination = ChatRoute,
@@ -286,38 +297,66 @@ private fun AppRoot(settingsViewModel: SettingsViewModel) {
                         .padding(bottom = navBarBottom + PrismDockSpec.BottomGap),
                 )
             }
-            if (chatActive) {
-                PrismChatOverlay(
-                    state = chatState,
-                    quality = glassQuality,
-                    hazeState = hazeState,
-                    dockSpace = dockSpace,
-                    onInputChange = chatViewModel::onInputChange,
-                    onSend = chatViewModel::send,
-                    onStop = chatViewModel::stop,
-                    onModelSelected = chatViewModel::selectModel,
-                    onOpenSettings = { navController.navigateToTab(SettingsRoute) },
-                    onNewConversation = chatViewModel::startNewConversation,
-                    onInputHeightChanged = { chatInputHeight.value = it },
-                    backdrop = pageBackdrop,
-                    modifier = Modifier.fillMaxSize(),
-                )
+            val overlayKey = when {
+                chatActive -> 0
+                knowledgeActive -> 2
+                else -> -1
             }
-            if (knowledgeActive) {
-                PrismKnowledgeSearchHost(
-                    viewModel = knowledgeViewModel,
-                    quality = glassQuality,
-                    hazeState = hazeState,
-                    backdrop = pageBackdrop,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(horizontal = PrismDockSpec.HorizontalMargin)
-                        .padding(
-                            top = WindowInsets.statusBars
-                                .asPaddingValues()
-                                .calculateTopPadding() + 64.dp + 8.dp,
-                        ),
-                )
+            AnimatedContent(
+                targetState = overlayKey,
+                transitionSpec = {
+                    val enter = if (overlaySlides) {
+                        slideInHorizontally(animationSpec = prismSpringInt()) { fullWidth ->
+                            if (overlayForward) fullWidth else -fullWidth
+                        } + fadeIn(animationSpec = tween(180), initialAlpha = 0.92f)
+                    } else {
+                        fadeIn(animationSpec = tween(180))
+                    }
+                    val exit = if (overlaySlides) {
+                        slideOutHorizontally(animationSpec = prismSpringInt()) { fullWidth ->
+                            if (overlayForward) -fullWidth else fullWidth
+                        } + fadeOut(animationSpec = tween(180), targetAlpha = 0.92f)
+                    } else {
+                        fadeOut(animationSpec = tween(180))
+                    }
+                    enter togetherWith exit
+                },
+                label = "prismOverlay",
+            ) { key ->
+                Box(modifier = Modifier.fillMaxSize()) {
+                    when (key) {
+                        0 -> PrismChatOverlay(
+                            state = chatState,
+                            quality = glassQuality,
+                            hazeState = hazeState,
+                            dockSpace = dockSpace,
+                            onInputChange = chatViewModel::onInputChange,
+                            onSend = chatViewModel::send,
+                            onStop = chatViewModel::stop,
+                            onModelSelected = chatViewModel::selectModel,
+                            onOpenSettings = { navController.navigateToTab(SettingsRoute) },
+                            onNewConversation = chatViewModel::startNewConversation,
+                            onInputHeightChanged = { chatInputHeight.value = it },
+                            backdrop = pageBackdrop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
+                        2 -> PrismKnowledgeSearchHost(
+                            viewModel = knowledgeViewModel,
+                            quality = glassQuality,
+                            hazeState = hazeState,
+                            backdrop = pageBackdrop,
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(horizontal = PrismDockSpec.HorizontalMargin)
+                                .padding(
+                                    top = WindowInsets.statusBars
+                                        .asPaddingValues()
+                                        .calculateTopPadding() + 64.dp + 8.dp,
+                                ),
+                        )
+                    }
+                }
             }
             }
         }
