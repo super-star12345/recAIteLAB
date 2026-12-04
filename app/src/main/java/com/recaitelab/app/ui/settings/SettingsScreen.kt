@@ -319,6 +319,8 @@ private fun PrismOptionsSection(
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
+            // “跟随系统”是 36dp 左右的 chip，色块是 48dp 触控区；按行垂直居中才不会错位。
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             if (state.isDynamicColorSupported) {
                 SettingsChoiceChip(
